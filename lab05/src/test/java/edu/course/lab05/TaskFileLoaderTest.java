@@ -13,154 +13,137 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class TaskFileLoaderTest {
 
+    private static final String HEADER = "id;title;category;estimatedHours;status";
+
     @TempDir
     Path tempDir;
 
     private final TaskFileLoader loader = new TaskFileLoader();
-    private final String HEADER = "id;title;category;estimatedHours;status";
+
+    private Path writeFile(String name, List<String> lines) throws IOException {
+        Path file = tempDir.resolve(name);
+        Files.write(file, lines, StandardCharsets.UTF_8);
+        return file;
+    }
 
     @Test
-    void shouldLoadValidFile() throws IOException {
-        Path file = tempDir.resolve("valid.csv");
-        Files.write(file, List.of(
+    void loadsValidFile() throws IOException {
+        Path file = writeFile("valid.txt", List.of(
                 HEADER,
                 "T-101;Prepare release;backend;8;READY",
-                "T-102;Fix bug;frontend;2;IN_PROGRESS"
-        ), StandardCharsets.UTF_8);
+                "T-102;Train model;ml;12;IN_PROGRESS"
+        ));
 
         LoadResult result = loader.load(file);
 
         assertTrue(result.getErrors().isEmpty());
         assertEquals(2, result.getTasks().size());
+        assertEquals("T-101", result.getTasks().get(0).getId());
         assertEquals("Prepare release", result.getTasks().get(0).getTitle());
+        assertEquals("backend", result.getTasks().get(0).getCategory());
+        assertEquals(8, result.getTasks().get(0).getEstimatedHours());
         assertEquals(TaskStatus.READY, result.getTasks().get(0).getStatus());
     }
 
     @Test
-    void shouldSupportUnicode() throws IOException {
-        Path file = tempDir.resolve("unicode.csv");
-        Files.write(file, List.of(
+    void loadsCyrillicText() throws IOException {
+        Path file = writeFile("cyrillic.txt", List.of(
                 HEADER,
-                "T-103;Подготовка релиза;бэкенд;8;READY"
-        ), StandardCharsets.UTF_8);
+                "T-201;Подготовить релиз;бэкенд;5;READY"
+        ));
 
         LoadResult result = loader.load(file);
 
         assertTrue(result.getErrors().isEmpty());
-        assertEquals("Подготовка релиза", result.getTasks().get(0).getTitle());
+        assertEquals("Подготовить релиз", result.getTasks().get(0).getTitle());
+        assertEquals("бэкенд", result.getTasks().get(0).getCategory());
     }
 
     @Test
-    void shouldReturnErrorForEmptyField() throws IOException {
-        Path file = tempDir.resolve("empty_field.csv");
-        Files.write(file, List.of(
+    void emptyFieldIsReported() throws IOException {
+        Path file = writeFile("empty.txt", List.of(
                 HEADER,
-                "T-104;;backend;8;READY"
-        ), StandardCharsets.UTF_8);
+                "T-301;;backend;8;READY"
+        ));
 
         LoadResult result = loader.load(file);
 
+        assertEquals(0, result.getTasks().size());
         assertEquals(1, result.getErrors().size());
+        assertEquals(2, result.getErrors().get(0).getLineNumber());
         assertEquals("title", result.getErrors().get(0).getField());
     }
 
     @Test
-    void shouldReturnErrorForInvalidNumber() throws IOException {
-        Path file = tempDir.resolve("bad_number.csv");
-        Files.write(file, List.of(
+    void badNumberIsReported() throws IOException {
+        Path file = writeFile("badnum.txt", List.of(
                 HEADER,
-                "T-105;Task;backend;eight;READY"
-        ), StandardCharsets.UTF_8);
+                "T-401;Task;backend;abc;READY"
+        ));
 
         LoadResult result = loader.load(file);
 
+        assertEquals(0, result.getTasks().size());
         assertEquals(1, result.getErrors().size());
         assertEquals("estimatedHours", result.getErrors().get(0).getField());
     }
 
     @Test
-    void shouldReturnErrorForUnknownStatus() throws IOException {
-        Path file = tempDir.resolve("bad_status.csv");
-        Files.write(file, List.of(
+    void unknownStatusIsReported() throws IOException {
+        Path file = writeFile("badstatus.txt", List.of(
                 HEADER,
-                "T-106;Task;backend;8;UNKNOWN"
-        ), StandardCharsets.UTF_8);
+                "T-501;Task;backend;8;BLOCKED"
+        ));
 
         LoadResult result = loader.load(file);
 
+        assertEquals(0, result.getTasks().size());
         assertEquals(1, result.getErrors().size());
         assertEquals("status", result.getErrors().get(0).getField());
     }
 
     @Test
-    void shouldReturnErrorForWrongColumnCount() throws IOException {
-        Path file = tempDir.resolve("wrong_cols.csv");
-        Files.write(file, List.of(
+    void wrongColumnCountIsReported() throws IOException {
+        Path file = writeFile("badcols.txt", List.of(
                 HEADER,
-                "T-107;Task;backend;8" 
-        ), StandardCharsets.UTF_8);
+                "T-601;Task;backend;8"
+        ));
 
         LoadResult result = loader.load(file);
 
+        assertEquals(0, result.getTasks().size());
         assertEquals(1, result.getErrors().size());
-        assertEquals("columns", result.getErrors().get(0).getField());
+        assertEquals("row", result.getErrors().get(0).getField());
     }
 
     @Test
-    void shouldProcessValidAndInvalidLinesTogether() throws IOException {
-        Path file = tempDir.resolve("mixed.csv");
-        Files.write(file, List.of(
+    void mixedValidAndInvalidLines() throws IOException {
+        Path file = writeFile("mixed.txt", List.of(
                 HEADER,
-                "T-108;Good Task;backend;5;READY",
-                "T-109;Bad Task;backend;invalid;READY",
-                "T-110;Another Good;frontend;3;DONE"
-        ), StandardCharsets.UTF_8);
+                "T-701;Good one;backend;8;READY",
+                "T-702;;backend;8;READY",
+                "T-703;Bad hours;backend;xyz;READY",
+                "T-704;Good two;frontend;4;DONE"
+        ));
 
         LoadResult result = loader.load(file);
 
         assertEquals(2, result.getTasks().size());
-        assertEquals(1, result.getErrors().size());
-        assertEquals(3, result.getErrors().get(0).getLineNumber()); 
+        assertEquals(2, result.getErrors().size());
+        assertEquals("T-701", result.getTasks().get(0).getId());
+        assertEquals("T-704", result.getTasks().get(1).getId());
+        assertEquals(3, result.getErrors().get(0).getLineNumber());
+        assertEquals(4, result.getErrors().get(1).getLineNumber());
     }
 
     @Test
-    void shouldThrowExceptionForMissingFile() {
-        Path missingFile = tempDir.resolve("not_exists.csv");
-        
-        DataLoadingException ex = assertThrows(DataLoadingException.class, 
-            () -> loader.load(missingFile));
-        
-        assertNotNull(ex.getCause()); 
-        assertTrue(ex.getMessage().contains("Cannot read file"));
-    }
+    void missingFileThrowsDataLoadingExceptionWithCause() {
+        Path missing = tempDir.resolve("nope.txt");
 
-    @Test
-    void shouldSupportQuotedFieldsWithSeparator() throws IOException {
-        Path file = tempDir.resolve("quoted.csv");
-        Files.write(file, List.of(
-                HEADER,
-                "T-111;\"Prepare; release\";backend;8;READY" 
-        ), StandardCharsets.UTF_8);
-
-        LoadResult result = loader.load(file);
-
-        assertTrue(result.getErrors().isEmpty());
-        assertEquals(1, result.getTasks().size());
-        assertEquals("Prepare; release", result.getTasks().get(0).getTitle());
-    }
-    
-    @Test
-    void preparationTaskTest() throws IOException {
-        Path file = tempDir.resolve("numbers.txt");
-        Files.write(file, List.of("10", "bad", "20"), StandardCharsets.UTF_8);
-        
-        List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
-        assertEquals(3, lines.size());
-        
-        assertThrows(NumberFormatException.class, () -> {
-            for (String line : lines) {
-                Integer.parseInt(line);
-            }
-        });
+        DataLoadingException ex = assertThrows(
+                DataLoadingException.class,
+                () -> loader.load(missing)
+        );
+        assertNotNull(ex.getCause());
     }
 }

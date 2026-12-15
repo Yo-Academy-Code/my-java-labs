@@ -1,6 +1,6 @@
 package edu.course.lab05;
 
-public class Task {
+public final class Task {
     private final String id;
     private final String title;
     private final String category;
@@ -23,6 +23,7 @@ public class Task {
 
     @Override
     public String toString() {
-        return "Task{" + id + ", " + title + ", " + status + "}";
+        return "Task{" + id + ", " + title + ", " + category + ", "
+                + estimatedHours + ", " + status + "}";
     }
 }

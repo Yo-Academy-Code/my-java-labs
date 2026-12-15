@@ -17,6 +17,6 @@ public final class ValidationError {
 
     @Override
     public String toString() {
-        return "Строка " + lineNumber + " [" + field + "]: " + message;
+        return "line " + lineNumber + ", field '" + field + "': " + message;
     }
 }

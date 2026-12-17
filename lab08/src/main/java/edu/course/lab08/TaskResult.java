@@ -1,17 +1,12 @@
 package edu.course.lab08;
 
-import java.util.Objects;
-
-/** Результат одного элемента входного списка. */
 public final class TaskResult<R> {
+
     private final int index;
     private final R value;
-    private final Exception error;
+    private final Throwable error;
 
-    private TaskResult(int index, R value, Exception error) {
-        if (index < 0) {
-            throw new IllegalArgumentException("index must be non-negative");
-        }
+    private TaskResult(int index, R value, Throwable error) {
         this.index = index;
         this.value = value;
         this.error = error;
@@ -21,8 +16,8 @@ public final class TaskResult<R> {
         return new TaskResult<>(index, value, null);
     }
 
-    public static <R> TaskResult<R> failure(int index, Exception error) {
-        return new TaskResult<>(index, null, Objects.requireNonNull(error, "error"));
+    public static <R> TaskResult<R> failure(int index, Throwable error) {
+        return new TaskResult<>(index, null, error);
     }
 
     public int index() {
@@ -33,7 +28,7 @@ public final class TaskResult<R> {
         return value;
     }
 
-    public Exception error() {
+    public Throwable error() {
         return error;
     }
 
